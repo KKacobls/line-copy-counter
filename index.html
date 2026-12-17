@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>逐行複製</title>
+<style>
+:root{font-family:system-ui,"Microsoft JhengHei",sans-serif;background:#f2f7f4;color:#172b25;line-height:1.5;--line:#d7e5dc;--muted:#456154;--accent:#216149;--panel:#fff;--soft:#e7f3eb}*{box-sizing:border-box}body{margin:0}
+main{max-width:840px;margin:auto;padding:36px 18px 55px}.masthead{margin-bottom:24px}.masthead h1{font-size:clamp(2rem,5vw,3rem);line-height:1.15;margin:0 0 6px;letter-spacing:.02em}.masthead p{margin:0;color:var(--muted)}.tag{display:inline-block;background:var(--soft);border:1px solid var(--line);border-radius:99px;color:var(--accent);padding:3px 11px;font-size:.83rem;margin-bottom:12px;font-weight:650}
+section{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:18px 20px;margin:0 0 15px;box-shadow:0 4px 16px #123f2b08}.top,.actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.top{justify-content:space-between;align-items:baseline}.actions{margin-top:10px}h2{margin:0;font-size:1.25rem}.muted,small{color:var(--muted)}small{display:block;margin-top:8px}.counter{font-size:.9rem;color:var(--muted);font-variant-numeric:tabular-nums}
+textarea,select,button{font:inherit;}button,select{min-height:42px;border:1px solid #b8cfc0;border-radius:9px;background:white;color:#163f30;padding:6px 13px;cursor:pointer}button:hover,select:hover{background:#edf7ef}button.primary{background:var(--accent);color:white;border-color:var(--accent);font-weight:650}button.primary:hover{background:#154b36}button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #4a9977;outline-offset:2px}button:disabled{cursor:default;opacity:.54}
+textarea{display:block;width:100%;min-height:112px;color:#19352a;background:#f9fcfa;border:1px solid #bbd1c2;border-radius:10px;padding:10px 12px;resize:vertical;margin-top:11px;font-family:ui-monospace,monospace;font-size:1rem}ol{padding:0;margin:10px 0 0;list-style:none}li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.n{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.85rem}.value{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,monospace}.count{display:block;color:var(--muted);font-size:.84rem}.used{color:var(--accent);font-weight:650}#output{min-height:95px}#empty{color:var(--muted);margin-bottom:0}.status{margin:.4rem 0 0;min-height:1.5em;font-size:.9rem;color:var(--accent);overflow-wrap:anywhere}.error{color:#911f27}.manual{color:#84231a;background:#fff4ed;border:1px solid #f2c7b5;border-radius:9px;padding:8px 10px;margin-top:9px}.manual[hidden]{display:none}.manual textarea{margin-top:6px;min-height:50px}.storage{margin:5px 2px 0}label.toggle{display:inline-flex;align-items:center;gap:7px;min-height:34px;cursor:pointer;color:var(--muted);font-size:.88rem}input{accent-color:var(--accent)}@media(max-width:500px){main{padding:22px 11px 35px}section{padding:14px 13px}li{gap:8px}.masthead{margin-bottom:16px}.actions{gap:7px}button,select{min-height:44px}}
+</style>
+</head>
+<body><main>
+<header class="masthead"><span class="tag">純前端工具</span><h1>逐行複製</h1><p>貼上多行文字，逐行複製，次數自動記下來。</p></header>
+<section aria-labelledby="input-title">
+<div class="top"><h2 id="input-title">1. 貼上資料</h2></div>
+<label for="draft" class="muted">一行一筆，或貼上 JSON 字典</label>
+<textarea id="draft" aria-describedby="input-help" placeholder="A B C&#10;123" spellcheck="false"></textarea>
+<div class="actions"><label for="format">格式</label><select id="format"><option value="auto">自動辨識</option><option value="text">多行文字</option><option value="json">JSON 字典</option></select><button id="load" class="primary" type="button">載入清單</button></div>
+<small id="input-help">忽略空白行，前後空格會保留。內容完全相同的行合併為一筆。載入新清單會取代現有清單，文字從 0 次開始，JSON 沿用匯入次數。</small>
+<p id="load-status" class="status" role="status"></p>
+</section>
+<section aria-labelledby="list-title">
+<div class="top"><h2 id="list-title">2. 逐行複製</h2><span class="counter" id="totals"></span></div>
+<p id="empty">還沒有清單。</p><ol id="rows" aria-label="可複製的項目"></ol>
+<p id="copy-status" class="status" role="status"></p>
+<div id="manual" class="manual" hidden><label for="manual-text">瀏覽器未允許複製。可手動選取複製，這次不會計入。</label><textarea id="manual-text" readonly rows="2"></textarea></div>
+</section>
+<section aria-labelledby="export-title">
+<div class="top"><h2 id="export-title">3. 匯出 JSON</h2><label class="toggle"><input id="include-all" type="checkbox">包含 0 次的項目</label></div>
+<label for="output" class="muted">預設只匯出複製過的項目</label>
+<textarea id="output" readonly spellcheck="false" aria-describedby="export-help"></textarea>
+<div class="actions"><button id="copy-json" type="button">複製 JSON</button><button id="download-json" type="button">下載 JSON</button></div>
+<small id="export-help">匯出不會修改上方的原文或次數。要備份完整清單，請勾選「包含 0 次的項目」。</small>
+<p id="export-status" class="status" role="status"></p>
+</section>
+<small class="storage" id="storage-note">資料只存於目前瀏覽器的這個頁面，不會上傳，也不會同步到其他裝置。清除網站資料前，請先匯出。</small>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const KEY = "line-copy-tool/v1";
+const FORMATS = ["auto","text","json"];
+const validCount = value => Number.isSafeInteger(value) && value >= 0;
+
+function parseInput(raw, mode) {
+  const start = raw.trimStart();
+  const asJson = mode === "json" || (mode === "auto" && /^[{\[]/.test(start));
+  if (asJson) {
+    let parsed;
+    try { parsed = JSON.parse(raw); }
+    catch { throw new Error("JSON 格式有誤，沒有改動原清單。若是純文字，請選「多行文字」。"); }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("請使用 JSON 字典，例如 {\"A B C\": 1, \"123\": 2}。");
+    }
+    const entries = Object.entries(parsed);
+    if (!entries.every(([name, count]) => name.trim() && validCount(count))) {
+      throw new Error("JSON 項目不能是空白，次數必須是 0 以上的安全整數。");
+    }
+    return {rows: new Map(entries), duplicates: 0, format: "JSON"};
+  }
+  const rows = new Map();
+  let duplicates = 0;
+  for (const line of raw.split(/\r\n|\r|\n/)) {
+    if (!line.trim()) continue;
+    if (rows.has(line)) duplicates++;
+    else rows.set(line, 0);
+  }
+  return {rows, duplicates, format: "文字"};
+}
+
+function exportJson(rows, includeAll) {
+  const entries = [...rows].filter(([,count]) => includeAll || count > 0);
+  if (!entries.length) return "{}";
+  return "{\n" + entries.map(([name,count]) => "  " + JSON.stringify(name) + ": " + count).join(",\n") + "\n}";
+}
+
+let data = new Map();
+let generation = 0;
+let copySequence = 0;
+const normalStorage = $("storage-note").textContent;
+
+function announce(id, message, error = false) {
+  const region = $(id);
+  region.textContent = message;
+  region.classList.toggle("error", error);
+}
+
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({draft: $("draft").value, format: $("format").value, rows: [...data], includeAll: $("include-all").checked}));
+    $("storage-note").textContent = normalStorage;
+  } catch {
+    $("storage-note").textContent = "瀏覽器未能儲存這次變更，重新開啟可能會失去資料。請先下載 JSON。";
+  }
+}
+
+function restore() {
+  try {
+    const stored = localStorage.getItem(KEY);
+    if (stored === null) return;
+    const result = JSON.parse(stored);
+    if (!result || !Array.isArray(result.rows) ||
+      !result.rows.every(row => Array.isArray(row) && row.length === 2 &&
+        typeof row[0] === "string" && row[0].trim() && validCount(row[1]))) {
+      throw new Error("invalid");
+    }
+    data = new Map(result.rows);
+    if (typeof result.draft === "string") $("draft").value = result.draft;
+    if (FORMATS.includes(result.format)) $("format").value = result.format;
+    $("include-all").checked = result.includeAll === true;
+  } catch {
+    $("storage-note").textContent = "目前無法讀取瀏覽器儲存。你仍可貼上文字使用，並下載 JSON 留存。";
+  }
+}
+
+async function copyText(value) {
+  if (window.isSecureContext && typeof navigator.clipboard?.writeText === "function") {
+    try { await navigator.clipboard.writeText(value); return true; } catch {}
+  }
+  const focused = document.activeElement;
+  const field = document.createElement("textarea");
+  field.value = value;
+  field.readOnly = true;
+  field.tabIndex = -1;
+  field.setAttribute("aria-hidden","true");
+  Object.assign(field.style,{position:"fixed",opacity:"0",inset:"0 auto auto 0"});
+  document.body.append(field);
+  try {
+    field.focus({preventScroll:true});
+    field.select();
+    field.setSelectionRange(0, field.value.length);
+    return document.execCommand("copy") === true;
+  } catch { return false; }
+  finally { field.remove(); if (focused instanceof HTMLElement) focused.focus({preventScroll:true}); }
+}
+
+function updateDerived() {
+  const used = [...data.values()].filter(count => count > 0).length;
+  $("totals").textContent = data.size + " 筆 ・已複製 " + used + " 筆";
+  $("output").value = exportJson(data, $("include-all").checked);
+}
+
+function updateCounter(el, count) {
+  el.textContent = count ? "已複製 " + count + " 次" : "尚未複製";
+  el.classList.toggle("used", count > 0);
+}
+
+function renderRows() {
+  const list = $("rows");
+  list.replaceChildren();
+  $("empty").hidden = data.size > 0;
+  let i = 0;
+  for (const [value,count] of data) {
+    const li = document.createElement("li");
+    const number = document.createElement("span");
+    number.className = "n";
+    number.textContent = String(++i).padStart(2,"0");
+    const info = document.createElement("div");
+    const line = document.createElement("span");
+    line.className = "value";
+    line.textContent = value;
+    const counter = document.createElement("span");
+    counter.className = "count";
+    updateCounter(counter,count);
+    info.append(line,counter);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "複製";
+    const index = i;
+    btn.setAttribute("aria-label", "複製第 " + index + " 筆");
+    btn.addEventListener("click", async () => {
+      const listAtClick = generation;
+      const request = ++copySequence;
+      $("manual").hidden = true;
+      const copied = await copyText(value);
+      if (listAtClick !== generation) return;
+      if (copied) {
+        const total = data.get(value);
+        if (total < Number.MAX_SAFE_INTEGER) {
+          data.set(value, total + 1);
+          updateCounter(counter,total + 1);
+          updateDerived();
+          save();
+        }
+        if (request === copySequence) announce("copy-status", total < Number.MAX_SAFE_INTEGER ?
+          "已複製第 " + index + " 筆。" : "已複製。次數已達上限，未增加。");
+      } else if (request === copySequence) {
+        announce("copy-status","複製未完成，次數沒有增加。",true);
+        $("manual").hidden = false;
+        $("manual-text").value = value;
+        $("manual-text").focus({preventScroll:true});
+        $("manual-text").select();
+      }
+    });
+    li.append(number,info,btn);
+    list.append(li);
+  }
+  updateDerived();
+}
+
+$("load").addEventListener("click", () => {
+  try {
+    if (!$("draft").value.trim()) throw new Error("請先貼上要載入的內容。");
+    const loaded = parseInput($("draft").value, $("format").value);
+    data = loaded.rows;
+    generation++;
+    $("manual").hidden = true;
+    $("manual-text").value = "";
+    announce("copy-status","");
+    announce("export-status","");
+    renderRows();
+    save();
+    announce("load-status","已載入 " + data.size + " 筆" + loaded.format + (loaded.duplicates ?
+      "（合併 " + loaded.duplicates + " 筆重複文字）。" : "。"));
+  } catch (error) { announce("load-status",error.message,true); }
+});
+$("draft").addEventListener("input", save);
+$("format").addEventListener("change", save);
+$("include-all").addEventListener("change", () => { updateDerived(); save(); });
+$("copy-json").addEventListener("click", async () => {
+  const field = $("output");
+  if (await copyText(field.value)) announce("export-status","已複製 JSON。");
+  else {
+    announce("export-status","瀏覽器未允許複製。可手動複製選取的內容，或下載 JSON。",true);
+    field.focus();
+    field.select();
+  }
+});
+$("download-json").addEventListener("click", () => {
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([$("output").value + "\n"],{type:"application/json"}));
+  link.href = url;
+  link.download = "copy-counts.json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url),60000);
+  announce("export-status","已送出下載。");
+});
+
+restore();
+renderRows();
+</script></body></html>
