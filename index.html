@@ -66,6 +66,13 @@ button:disabled{cursor:default;opacity:.55}
 .qr-grid figcaption{display:flex;align-items:baseline;gap:6px;text-align:start}
 .qr-grid figcaption .n{flex:none}
 .qr-grid figcaption .qr-value{min-width:0}
+.list-summary{display:flex;align-items:center;gap:clamp(6px,2vw,14px);min-height:44px;padding:5px 9px;border-radius:9px;list-style:none;cursor:pointer}
+.list-summary::-webkit-details-marker{display:none}
+.list-summary:hover{background:var(--hover)}
+.list-summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.list-summary .counter{margin-inline-start:auto;text-align:end}
+.drawer-chevron{flex:none;color:var(--accent)}
+.list-drawer[open] .drawer-chevron{transform:rotate(180deg)}
 </style>
 </head>
 <body><main>
@@ -78,10 +85,15 @@ button:disabled{cursor:default;opacity:.55}
 <div id="qr-grid" class="qr-grid" role="group" aria-label="產生的 QR Code"></div>
 </section>
 <section aria-labelledby="list-title">
-<div class="top"><h2 id="list-title">2. 逐行複製</h2><span class="counter" id="totals"></span></div>
+<details class="list-drawer">
+<summary class="list-summary">
+<h2 id="list-title">2. 逐行複製</h2><span class="counter" id="totals"></span>
+<svg class="drawer-chevron" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+</summary>
 <p id="empty">還沒有清單。</p><ol id="rows" aria-label="可複製的項目"></ol>
 <p id="copy-status" class="status" role="status"></p>
 <div id="manual" class="manual" hidden><label for="manual-text">瀏覽器未允許複製。可手動選取複製，這次不會計入。</label><textarea id="manual-text" readonly rows="2"></textarea></div>
+</details>
 </section>
 <section class="narrow" aria-labelledby="export-title">
 <div class="top"><h2 id="export-title">3. 匯出 JSON</h2><label class="toggle"><input id="include-all" type="checkbox">包含 0 次的項目</label></div>
