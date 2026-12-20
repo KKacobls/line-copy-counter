@@ -31,7 +31,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 textarea{display:block;inline-size:100%;min-height:112px;color:var(--text);background:var(--field);border:1px solid var(--stroke);border-radius:9px;padding:10px 12px;resize:vertical;margin-top:10px;font-family:ui-monospace,monospace;font-size:1rem}
 textarea::placeholder{color:var(--muted)}
 ol{margin:10px 0 0;padding:0;list-style:none}
-li{display:grid;grid-template-columns:var(--copy-width) var(--count-width) var(--number-width) minmax(0,1fr);gap:var(--row-gap);align-items:center;min-width:0;padding:7px 0;border-top:1px solid var(--line)}
+li{display:grid;grid-template-columns:var(--number-width) var(--copy-width) var(--count-width) minmax(0,1fr);gap:var(--row-gap);align-items:center;min-width:0;padding:7px 0;border-top:1px solid var(--line)}
 #rows{--copy-width:clamp(3rem,9vw,5rem);--count-width:clamp(4.1rem,19vw,9rem);--number-width:clamp(1.35rem,4vw,2.85rem);--row-gap:clamp(4px,1.4vw,16px)}
 .copy-row{width:100%;padding-inline:2px;white-space:nowrap}
 .count,.n{min-width:0;text-align:center;line-height:1.3;font-size:clamp(.8rem,2.4vw,.95rem);overflow-wrap:anywhere}
@@ -59,6 +59,13 @@ button:disabled{cursor:default;opacity:.55}
 .qr-grid figcaption{font-size:.85rem;overflow-wrap:anywhere;white-space:pre-wrap;color:var(--muted);margin-top:5px}
 .qr-error{color:var(--error);font-size:.9rem;margin:12px 0}
 @media(max-width:440px){.qr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.n{text-align:start}
+.range-fields{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+.range-fields label{display:flex;align-items:center;gap:6px}
+.range-fields input{width:6.3em;max-width:100%;min-height:44px;padding:6px 9px;font:inherit;font-variant-numeric:tabular-nums;border:1px solid var(--stroke);border-radius:9px;color:var(--text);background:var(--field)}
+.qr-grid figcaption{display:flex;align-items:baseline;gap:6px;text-align:start}
+.qr-grid figcaption .n{flex:none}
+.qr-grid figcaption .qr-value{min-width:0}
 </style>
 </head>
 <body><main>
@@ -66,7 +73,7 @@ button:disabled{cursor:default;opacity:.55}
 <section class="narrow" aria-labelledby="input-title">
 <div class="top"><h2 id="input-title">1. 貼上資料</h2></div>
 <textarea id="draft" aria-label="貼上多行文字或 JSON 字典" placeholder="貼上多行文字或 JSON 字典" spellcheck="false"></textarea>
-<div class="actions"><button id="generate-qr" class="primary" type="button" aria-controls="qr-grid" disabled>產生 QR Code</button></div>
+<div class="actions"><button id="generate-qr" class="primary" type="button" aria-controls="qr-grid" disabled>產生 QR Code</button><button id="clear-draft" type="button" title="清除輸入、清單、次數和 QR Code">清除</button></div>
 <p id="load-status" class="status" role="status"></p><p id="qr-status" class="status" role="status"></p>
 <div id="qr-grid" class="qr-grid" role="group" aria-label="產生的 QR Code"></div>
 </section>
@@ -81,6 +88,16 @@ button:disabled{cursor:default;opacity:.55}
 <textarea id="output" readonly spellcheck="false" aria-label="JSON 匯出內容"></textarea>
 <div class="actions"><button id="copy-json" type="button">複製 JSON</button><button id="download-json" type="button">下載 JSON</button></div>
 <p id="export-status" class="status" role="status"></p>
+</section>
+<section class="narrow" aria-labelledby="range-title">
+<div class="top"><h2 id="range-title">4. 範圍複製</h2></div>
+<div class="range-fields">
+<label for="range-start">從第 <input id="range-start" type="number" min="1" step="1" value="1" inputmode="numeric"> 行</label>
+<label for="range-end">到第 <input id="range-end" type="number" min="1" step="1" inputmode="numeric"> 行</label>
+</div>
+<textarea id="range-output" readonly spellcheck="false" aria-label="範圍複製預覽"></textarea>
+<div class="actions"><button id="copy-range" class="primary" type="button" disabled>複製範圍</button></div>
+<p id="range-status" class="status" role="status"></p>
 </section>
 <small class="storage" id="storage-note">資料只存在目前的瀏覽器，不會上傳。</small>
 </main>
@@ -1070,6 +1087,8 @@ let inputTimer;
 let appliedDraft = "";
 let pendingInput = false;
 let copySequence = 0;
+let followLastRow = true;
+let rangeRevision = 0;
 const normalStorage = $("storage-note").textContent;
 
 function announce(id, message, error = false) {
@@ -1185,10 +1204,24 @@ function renderRows() {
         $("manual-text").select();
       }
     });
-    li.append(btn,counter,number,line);
+    li.append(number,btn,counter,line);
     list.append(li);
   }
   updateDerived();
+  renderRange();
+}
+
+function renderRange() {
+  rangeRevision++;
+  const start = $("range-start"), end = $("range-end"), preview = $("range-output"), copy = $("copy-range");
+  const size = data.size;
+  start.max = end.max = String(size || 1);
+  if (followLastRow) end.value = size ? String(size) : "";
+  const x = start.valueAsNumber, y = end.valueAsNumber;
+  const valid = size > 0 && Number.isInteger(x) && Number.isInteger(y) && x >= 1 && x <= y && y <= size;
+  copy.disabled = !valid;
+  preview.value = valid ? [...data.keys()].slice(x-1,y).join("\n") : "";
+  announce("range-status", !valid && size ? "請輸入 1 到 " + size + " 的行號，起始行不能大於結束行。" : "", !valid && size > 0);
 }
 
 function clearQr() {
@@ -1288,7 +1321,13 @@ $("generate-qr").addEventListener("click", async () => {
     const number = i+1;
     const figure = document.createElement("figure");
     const caption = document.createElement("figcaption");
-    caption.textContent = String(number).padStart(2,"0") + "  " + text;
+    const indexLabel = document.createElement("span");
+    indexLabel.className = "n";
+    indexLabel.textContent = String(number).padStart(2,"0");
+    const valueLabel = document.createElement("span");
+    valueLabel.className = "qr-value";
+    valueLabel.textContent = text;
+    caption.append(indexLabel,valueLabel);
     try {
       figure.append(makeQr(text,number));
     } catch (error) {
@@ -1302,6 +1341,55 @@ $("generate-qr").addEventListener("click", async () => {
     $("qr-grid").append(figure);
   }
   announce("qr-status","已產生 " + (rows.length-failed) + " 個 QR Code" + (failed ? "，" + failed + " 筆無法產生。" : "。"), failed > 0);
+});
+$("clear-draft").addEventListener("click", () => {
+  clearTimeout(inputTimer);
+  generation++;
+  copySequence++;
+  clearQr();
+  data.clear();
+  appliedDraft = $("draft").value = "";
+  pendingInput = false;
+  followLastRow = true;
+  $("range-start").value = "1";
+  $("manual").hidden = true;
+  $("manual-text").value = "";
+  announce("copy-status","");
+  announce("export-status","");
+  renderRows();
+  save();
+  announce("load-status","已清除。");
+  $("draft").focus({preventScroll:true});
+});
+$("range-start").addEventListener("input",renderRange);
+$("range-end").addEventListener("input",() => { followLastRow = false; renderRange(); });
+$("copy-range").addEventListener("click", async () => {
+  if (!applyInput()) {
+    announce("range-status","請先修正輸入格式，再複製範圍。",true);
+    return;
+  }
+  const field = $("range-output");
+  if ($("copy-range").disabled || !field.value) return;
+  const version = generation, revision = rangeRevision;
+  const from = $("range-start").valueAsNumber, to = $("range-end").valueAsNumber;
+  const copied = await copyText(field.value);
+  if (version !== generation) return;
+  if (copied) {
+    const rows = $("rows").children;
+    for (let i = from-1; i < to; i++) {
+      const row = rows[i], key = row.querySelector(".value").textContent;
+      const count = Math.min(Number.MAX_SAFE_INTEGER, data.get(key) + 1);
+      data.set(key,count);
+      updateCounter(row.querySelector(".count"),count);
+    }
+    updateDerived();
+    save();
+    if (revision === rangeRevision) announce("range-status","已複製第 " + from + " 至 " + to + " 行。");
+  } else if (revision === rangeRevision) {
+    announce("range-status","瀏覽器未允許複製。可手動複製已選取的內容，這次不會計入。",true);
+    field.focus();
+    field.select();
+  }
 });
 $("include-all").addEventListener("change", () => { updateDerived(); save(); });
 $("copy-json").addEventListener("click", async () => {
