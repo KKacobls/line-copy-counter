@@ -73,6 +73,17 @@ button:disabled{cursor:default;opacity:.55}
 .list-summary .counter{margin-inline-start:auto;text-align:end}
 .drawer-chevron{flex:none;color:var(--accent)}
 .list-drawer[open] .drawer-chevron{transform:rotate(180deg)}
+#rows .inline-qr{display:none}
+#rows.with-inline-qr li{grid-template-columns:var(--number-width) var(--qr-width) var(--copy-width) var(--count-width) minmax(0,1fr)}
+#rows.with-inline-qr{--qr-width:clamp(96px,20vw,144px)}
+#rows.with-inline-qr .inline-qr{display:block;min-width:0;min-height:var(--qr-width)}
+.inline-qr svg{display:block;width:100%;height:auto;background:#fff}
+.inline-qr .qr-error{display:block;margin:0;font-size:.8rem;overflow-wrap:anywhere}
+label.inline-qr-toggle{min-height:44px;padding-inline:4px}
+@media(max-width:460px){
+  #rows.with-inline-qr li{grid-template-columns:var(--number-width) var(--qr-width) var(--copy-width) minmax(0,1fr)}
+  #rows.with-inline-qr .value{grid-column:2/-1}
+}
 </style>
 </head>
 <body><main>
@@ -80,12 +91,12 @@ button:disabled{cursor:default;opacity:.55}
 <section class="narrow" aria-labelledby="input-title">
 <div class="top"><h2 id="input-title">1. 貼上資料</h2></div>
 <textarea id="draft" aria-label="貼上多行文字或 JSON 字典" placeholder="貼上多行文字或 JSON 字典" spellcheck="false"></textarea>
-<div class="actions"><button id="generate-qr" class="primary" type="button" aria-controls="qr-grid" disabled>產生 QR Code</button><button id="clear-draft" type="button" title="清除輸入、清單、次數和 QR Code">清除</button></div>
+<div class="actions"><button id="generate-qr" class="primary" type="button" aria-controls="qr-grid" disabled>產生 QR Code</button><button id="clear-draft" type="button" title="清除輸入、清單、次數和 QR Code">清除</button><label class="toggle inline-qr-toggle"><input id="inline-qr-toggle" type="checkbox" aria-controls="rows" autocomplete="off">顯示 QR</label></div>
 <p id="load-status" class="status" role="status"></p><p id="qr-status" class="status" role="status"></p>
 <div id="qr-grid" class="qr-grid" role="group" aria-label="產生的 QR Code"></div>
 </section>
 <section aria-labelledby="list-title">
-<details class="list-drawer">
+<details class="list-drawer" id="list-drawer">
 <summary class="list-summary">
 <h2 id="list-title">2. 逐行複製</h2><span class="counter" id="totals"></span>
 <svg class="drawer-chevron" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
@@ -1095,6 +1106,7 @@ function exportJson(rows, includeAll) {
 let data = new Map();
 let generation = 0;
 let qrGeneration = 0;
+let inlineQrFrame = 0;
 let inputTimer;
 let appliedDraft = "";
 let pendingInput = false;
@@ -1216,11 +1228,14 @@ function renderRows() {
         $("manual-text").select();
       }
     });
-    li.append(number,btn,counter,line);
+    const qr = document.createElement("span");
+    qr.className = "inline-qr";
+    li.append(number,qr,btn,counter,line);
     list.append(li);
   }
   updateDerived();
   renderRange();
+  syncInlineQr();
 }
 
 function renderRange() {
@@ -1309,6 +1324,42 @@ function makeQr(text, index) {
   svg.append(svgElement("path", {d:path, fill:"#000"}));
   return svg;
 }
+
+function syncInlineQr() {
+  if (inlineQrFrame) cancelAnimationFrame(inlineQrFrame);
+  inlineQrFrame = 0;
+  const list = $("rows");
+  const enabled = $("inline-qr-toggle").checked;
+  list.classList.toggle("with-inline-qr", enabled);
+  if (!enabled || !$("list-drawer").open || !list.children.length) return;
+
+  let i = 0;
+  const renderBatch = () => {
+    inlineQrFrame = 0;
+    if (!$("inline-qr-toggle").checked || !$("list-drawer").open) return;
+    const start = performance.now();
+    // Yield between batches so a long pasted list does not block input or the drawer.
+    do {
+      const li = list.children[i++];
+      const slot = li.querySelector(".inline-qr");
+      if (!slot.hasChildNodes()) {
+        try {
+          slot.append(makeQr(li.querySelector(".value").textContent, i));
+        } catch (error) {
+          const detail = document.createElement("span");
+          detail.className = "qr-error";
+          detail.textContent = error instanceof RangeError ? "文字太長" : "無法產生";
+          slot.append(detail);
+        }
+      }
+    } while (i < list.children.length && performance.now() - start < 8);
+    if (i < list.children.length) inlineQrFrame = requestAnimationFrame(renderBatch);
+  };
+  inlineQrFrame = requestAnimationFrame(renderBatch);
+}
+
+$("inline-qr-toggle").addEventListener("change",syncInlineQr);
+$("list-drawer").addEventListener("toggle",syncInlineQr);
 
 $("draft").addEventListener("input", () => {
   pendingInput = true;
