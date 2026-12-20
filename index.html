@@ -80,6 +80,8 @@ button:disabled{cursor:default;opacity:.55}
 .inline-qr svg{display:block;width:100%;height:auto;background:#fff}
 .inline-qr .qr-error{display:block;margin:0;font-size:.8rem;overflow-wrap:anywhere}
 label.inline-qr-toggle{min-height:44px;padding-inline:4px}
+.clear-qr-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.line-count{white-space:nowrap}
 @media(max-width:460px){
   #rows.with-inline-qr li{grid-template-columns:var(--number-width) var(--qr-width) var(--copy-width) minmax(0,1fr)}
   #rows.with-inline-qr .value{grid-column:2/-1}
@@ -91,7 +93,7 @@ label.inline-qr-toggle{min-height:44px;padding-inline:4px}
 <section class="narrow" aria-labelledby="input-title">
 <div class="top"><h2 id="input-title">1. 貼上資料</h2></div>
 <textarea id="draft" aria-label="貼上多行文字或 JSON 字典" placeholder="貼上多行文字或 JSON 字典" spellcheck="false"></textarea>
-<div class="actions"><button id="generate-qr" class="primary" type="button" aria-controls="qr-grid" disabled>產生 QR Code</button><button id="clear-draft" type="button" title="清除輸入、清單、次數和 QR Code">清除</button><label class="toggle inline-qr-toggle"><input id="inline-qr-toggle" type="checkbox" aria-controls="rows" autocomplete="off">顯示 QR</label></div>
+<div class="actions"><button id="generate-qr" class="primary" type="button" aria-controls="qr-grid" disabled>產生 QR Code</button><div class="clear-qr-controls"><button id="clear-draft" type="button" title="清除輸入、清單、次數和 QR Code">清除</button><label class="toggle inline-qr-toggle"><input id="inline-qr-toggle" type="checkbox" aria-controls="rows" autocomplete="off">顯示 QR</label><span id="qr-line-count" class="counter line-count" role="status">共 0 行</span></div></div>
 <p id="load-status" class="status" role="status"></p><p id="qr-status" class="status" role="status"></p>
 <div id="qr-grid" class="qr-grid" role="group" aria-label="產生的 QR Code"></div>
 </section>
@@ -113,7 +115,7 @@ label.inline-qr-toggle{min-height:44px;padding-inline:4px}
 <p id="export-status" class="status" role="status"></p>
 </section>
 <section class="narrow" aria-labelledby="range-title">
-<div class="top"><h2 id="range-title">4. 範圍複製</h2></div>
+<div class="top"><h2 id="range-title">4. 範圍複製</h2><span id="range-line-count" class="counter line-count" role="status">共 0 行</span></div>
 <div class="range-fields">
 <label for="range-start">從第 <input id="range-start" type="number" min="1" step="1" value="1" inputmode="numeric"> 行</label>
 <label for="range-end">到第 <input id="range-end" type="number" min="1" step="1" inputmode="numeric"> 行</label>
@@ -1170,7 +1172,14 @@ async function copyText(value) {
   finally { field.remove(); if (focused instanceof HTMLElement) focused.focus({preventScroll:true}); }
 }
 
+function setLineCount(id, size) {
+  const region = $(id);
+  const label = "共 " + size + " 行";
+  if (region.textContent !== label) region.textContent = label;
+}
+
 function updateDerived() {
+  setLineCount("qr-line-count", data.size);
   const used = [...data.values()].filter(count => count > 0).length;
   $("totals").textContent = data.size + " 筆 ・已複製 " + used + " 筆";
   $("output").value = exportJson(data, $("include-all").checked);
@@ -1247,6 +1256,7 @@ function renderRange() {
   const x = start.valueAsNumber, y = end.valueAsNumber;
   const valid = size > 0 && Number.isInteger(x) && Number.isInteger(y) && x >= 1 && x <= y && y <= size;
   copy.disabled = !valid;
+  setLineCount("range-line-count", valid ? y-x+1 : 0);
   preview.value = valid ? [...data.keys()].slice(x-1,y).join("\n") : "";
   announce("range-status", !valid && size ? "請輸入 1 到 " + size + " 的行號，起始行不能大於結束行。" : "", !valid && size > 0);
 }
